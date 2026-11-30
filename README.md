@@ -12,8 +12,10 @@ Runs tests, static analysis, and build for Go projects.
 
 **Inputs**
 - `go-version` (string, optional) — Go version to use. Default: `"1.21"`
+- `go-versions` (string, optional) — JSON list of versions to test as a matrix, e.g. `'["1.26.0", "stable"]'`. Overrides `go-version`.
+- `max-go-directive` (string, optional) — highest `major.minor` the `go` directive in `go.mod` may declare, e.g. `"1.26"`. When set, the job fails if a dependency raised the directive, and runs with `GOTOOLCHAIN=local` so the version under test is the one installed (without it Go silently downloads the toolchain `go.mod` asks for).
 
-**Steps:** Go setup with cache → `go mod download` → `go vet` → `go test` with coverage → `go build`
+**Steps:** go directive check (optional) → Go setup with cache → `go mod download` → `go vet` → `go test` with coverage → `go build`. Coverage is uploaded from the first version of the matrix.
 
 ```yaml
 jobs:
@@ -21,6 +23,17 @@ jobs:
     uses: slice-soft/ss-pipeline/.github/workflows/ci-go.yml@v0
     with:
       go-version: "1.21"
+```
+
+Library that promises a minimum Go version — test the minimum and the latest release:
+
+```yaml
+jobs:
+  ci:
+    uses: slice-soft/ss-pipeline/.github/workflows/ci-go.yml@v0
+    with:
+      go-versions: '["1.26.0", "stable"]'
+      max-go-directive: "1.26"
 ```
 
 ---

@@ -10,6 +10,16 @@ name: CI Go - Test and Coverage
 #     with:
 #       go-version: "1.22"
 #       test-command: "go test ./... -coverprofile=coverage.out -covermode=atomic"
+#
+# Libraries that promise a minimum Go version: test on that minimum and on the
+# latest release, and fail when the go directive rises past the promise.
+#     with:
+#       go-versions: '["1.26.0", "stable"]'
+#       max-go-directive: "1.26"
+#
+# With max-go-directive set, GOTOOLCHAIN=local: setup-go's version is the one
+# that runs. Without it, Go silently downloads the toolchain go.mod asks for,
+# so a dependency that raises the go directive passes CI unnoticed.
 
 on:
   workflow_call:
@@ -17,6 +27,16 @@ on:
       go-version:
         type: string
         default: "1.21"
+      go-versions:
+        description: 'JSON list of Go versions to test, e.g. ["1.26.0", "stable"]. Overrides go-version.'
+        type: string
+        required: false
+        default: ""
+      max-go-directive:
+        description: "Highest major.minor the go directive in go.mod may declare, e.g. 1.26. Empty disables the check."
+        type: string
+        required: false
+        default: ""
       test-command:
         description: "Custom test command (default: 'go test ./... -coverprofile=coverage.out -covermode=atomic')"
         type: string
@@ -30,14 +50,35 @@ on:
 
 jobs:
   test:
-    name: test
+    name: test (go ${{ matrix.go }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        go: ${{ fromJSON(inputs.go-versions != '' && inputs.go-versions || format('["{0}"]', inputs.go-version)) }}
+    env:
+      GOTOOLCHAIN: ${{ inputs.max-go-directive != '' && 'local' || 'auto' }}
     steps:
       - uses: actions/checkout@v6
 
+      - name: Check the go directive
+        if: inputs.max-go-directive != ''
+        run: |
+          declared=$(awk '$1 == "go" { print $2; exit }' go.mod)
+          max="${{ inputs.max-go-directive }}"
+          declared_mm=$(echo "$declared" | cut -d. -f1,2)
+          if [ "$(printf '%s\n%s\n' "$max" "$declared_mm" | sort -V | tail -1)" != "$max" ]; then
+            echo "::error file=go.mod::go directive is $declared, above the supported minimum $max. A dependency probably raised it (go get / go mod tidy); pin that dependency, or raise max-go-directive on purpose."
+            exit 1
+          fi
+          echo "go directive $declared <= $max"
+          if grep -q '^toolchain ' go.mod; then
+            echo "::warning file=go.mod::go.mod has a toolchain line; libraries should not force a toolchain on their users."
+          fi
+
       - uses: actions/setup-go@v5
         with:
-          go-version: ${{ inputs.go-version }}
+          go-version: ${{ matrix.go }}
           cache: true
 
       - name: Download dependencies
@@ -53,6 +94,7 @@ jobs:
         run: go build ./...
 
       - name: Upload coverage artifact
+        if: strategy.job-index == 0
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.coverage-artifact-name }}
