@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.28.0](https://github.com/slice-soft/ss-pipeline/compare/v0.27.3...v0.28.0) (2026-11-30)
+
+
+### Features
+
+* **ci-go:** version matrix and go directive guard ([#125](https://github.com/slice-soft/ss-pipeline/issues/125)) ([ad4428a](https://github.com/slice-soft/ss-pipeline/commit/ad4428ae40455e9c437071614600b0321cc8b0fb))
+
 ## [0.27.3](https://github.com/slice-soft/ss-pipeline/compare/v0.27.2...v0.27.3) (2026-11-28)
 
 
