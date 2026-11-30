@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.29.0](https://github.com/slice-soft/ss-pipeline/compare/v0.28.1...v0.29.0) (2026-11-30)
+
+
+### Features
+
+* **publish-godot-asset-store:** package store-ready zips and open a manual publish issue ([#129](https://github.com/slice-soft/ss-pipeline/issues/129)) ([d6fd8cd](https://github.com/slice-soft/ss-pipeline/commit/d6fd8cd54b86a90a2f881cf15103eeced0a09ce4))
+
 ## [0.28.1](https://github.com/slice-soft/ss-pipeline/compare/v0.28.0...v0.28.1) (2026-11-30)
 
 
