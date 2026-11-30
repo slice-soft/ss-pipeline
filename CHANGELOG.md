@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.28.1](https://github.com/slice-soft/ss-pipeline/compare/v0.28.0...v0.28.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **release-go-library:** wait out the proxy's negative cache ([#127](https://github.com/slice-soft/ss-pipeline/issues/127)) ([55b962d](https://github.com/slice-soft/ss-pipeline/commit/55b962d82c7362152248ec8bd1234d13a083cfcd))
+
 ## [0.28.0](https://github.com/slice-soft/ss-pipeline/compare/v0.27.3...v0.28.0) (2026-11-30)
 
 
