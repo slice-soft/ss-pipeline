@@ -30,9 +30,9 @@ on:
         default: "stable"
         type: string
       retry_attempts:
-        description: "Max attempts to verify module indexing (30 s between each)"
+        description: "Max attempts to verify module indexing (30 s between each). The default covers the ~30 min the proxy caches a failed fetch."
         required: false
-        default: 10
+        default: 80
         type: number
     outputs:
       release_created:
@@ -82,6 +82,9 @@ jobs:
               exit 0
             fi
             if [ "$i" -lt "$ATTEMPTS" ]; then
+              # When the proxy's own fetch of the tag fails (e.g. "git ls-remote ...
+              # Could not connect to server"), it caches that failure for about
+              # 30 minutes: keep waiting instead of failing the release.
               echo "Not yet indexed. Waiting 30 s before retry..."
               sleep 30
             fi
