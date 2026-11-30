@@ -254,6 +254,32 @@ This workflow runs step by step inside the reusable workflow, uses `terraform-do
 
 ---
 
+### `publish-godot-asset-store.yml` — Godot Asset Store Packaging
+
+Prepares each released Godot addon for the [Godot Asset Store](https://store.godotengine.org). The store has no upload API yet, so the workflow does everything except the upload: for every addon in the release-please manifest whose release exists and is stable (no prerelease, no `-` in the version), it builds `<name>-v<version>-asset-store.zip` with the store's `addons/<name>/...` layout, attaches it to the release, and opens an issue `Publish <name> <version> on the Godot Asset Store` with the upload steps and the changelog. Idempotent: an attached zip is not uploaded again and an existing issue (open or closed) is not duplicated.
+
+**Inputs**
+- `manifest-file` — release-please manifest to read addon paths and versions from. Default: `.release-please-manifest.json`
+- `include-root-docs` — Newline-separated repository-root files copied into `addons/<name>/` in the zip (e.g. `LICENSE`, `README.md`). Default: `""`
+- `mode` — Only `manual` is supported today; any other value fails. A future API upload will be another mode here, with no change in caller repos. Default: `manual`
+
+**Permissions:** `contents: write`, `issues: write` (only `GITHUB_TOKEN`).
+
+```yaml
+jobs:
+  asset-store:
+    needs: [release, release-addons]
+    if: needs.release.outputs.releases_created == 'true' && needs.release.outputs.release_channel != 'rc'
+    uses: slice-soft/ss-pipeline/.github/workflows/publish-godot-asset-store.yml@v0
+    secrets: inherit
+    with:
+      include-root-docs: |
+        LICENSE
+        README.md
+```
+
+---
+
 ## Requirements per workflow
 
 | Workflow | Requirement |
@@ -265,6 +291,7 @@ This workflow runs step by step inside the reusable workflow, uses `terraform-do
 | `deploy-cdn-cloudflare.yml` | R2 secrets configured, artifact uploaded |
 | `build-docker.yml` | Dockerfile, GitHub Container Registry configured |
 | `tf-docs.yml` | Terraform module directories, `README.md` marker block for injection-only updates |
+| `publish-godot-asset-store.yml` | release-please manifest with addon paths, stable GitHub Releases tagged `<name>-v<version>`, Issues enabled |
 
 ---
 
