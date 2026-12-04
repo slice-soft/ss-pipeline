@@ -196,6 +196,30 @@ jobs:
 
 ---
 
+### `worker-deploy.yml` — Cloudflare Worker Deploy
+
+Installs dependencies and runs `wrangler deploy` with `cloudflare/wrangler-action`. The Worker's `wrangler.toml` declares its name, bindings and routes; a route with `custom_domain = true` creates its DNS record. Shared resources (zones, D1) stay in the `ss-infra-*` Terraform repos.
+
+**Inputs**
+- `wrangler-environment` — `[env.<name>]` to deploy (e.g. `production`). Default: top-level config
+- `working-directory` — Directory with `package.json` and `wrangler.toml`. Default: `.`
+- `node-version` — Default: `22`
+
+**Secrets required:** `CLOUDFLARE_API_TOKEN` (Workers Scripts edit, plus Workers Routes when binding a domain), `CLOUDFLARE_ACCOUNT_ID`
+
+```yaml
+jobs:
+  deploy:
+    uses: slice-soft/ss-pipeline/.github/workflows/worker-deploy.yml@v0
+    with:
+      wrangler-environment: production
+    secrets:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+---
+
 ### `analyze-code.yml` — Code Analysis
 
 Uses GitHub Linguist to analyze the languages present in the repository and uploads a report artifact.
