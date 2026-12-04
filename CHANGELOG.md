@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.31.0](https://github.com/slice-soft/ss-pipeline/compare/v0.30.0...v0.31.0) (2026-12-04)
+
+
+### Features
+
+* **worker-deploy:** add a reusable workflow to deploy Cloudflare Workers ([#133](https://github.com/slice-soft/ss-pipeline/issues/133)) ([4c748a6](https://github.com/slice-soft/ss-pipeline/commit/4c748a6205aab45f378a9121411fe3305b83049a))
+
 ## [0.30.0](https://github.com/slice-soft/ss-pipeline/compare/v0.29.0...v0.30.0) (2026-12-04)
 
 
