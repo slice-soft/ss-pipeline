@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.30.0](https://github.com/slice-soft/ss-pipeline/compare/v0.29.0...v0.30.0) (2026-12-04)
+
+
+### Features
+
+* **publish-node-ghpkg:** publish to the npm registry too, chosen by a registry input ([#131](https://github.com/slice-soft/ss-pipeline/issues/131)) ([498d139](https://github.com/slice-soft/ss-pipeline/commit/498d139341a1e2ef5fdadebfe26477323f14d9b3))
+
 ## [0.29.0](https://github.com/slice-soft/ss-pipeline/compare/v0.28.1...v0.29.0) (2026-11-30)
 
 
