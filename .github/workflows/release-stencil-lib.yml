@@ -1,8 +1,11 @@
 name: Release Stencil Web Components Library
 
 # Full release pipeline for Stencil-based Web Component libraries.
-# Runs release-please, builds the library, publishes to GitHub Packages,
-# and optionally deploys CDN artifacts to Cloudflare R2.
+# Runs release-please, builds the library, publishes to every registry in
+# publish-registries (GitHub Packages by default, npm too when listed), and
+# optionally deploys CDN artifacts to Cloudflare R2.
+#
+# The caller must grant id-token: write (npm provenance and trusted publishing).
 #
 # Typical usage:
 #   release:
@@ -34,6 +37,11 @@ on:
         type: boolean
         default: true
 
+      publish-registries:
+        description: 'JSON list of registries to publish to: "github" (GitHub Packages) and/or "npm" (registry.npmjs.org). Example: ''["github", "npm"]'''
+        type: string
+        default: '["github"]'
+
     secrets:
       R2_ACCESS_KEY_ID:
         required: true
@@ -45,11 +53,15 @@ on:
         required: true
       CDN_BASE_URL:
         required: true
+      NPM_TOKEN:
+        description: "npm token for the npm registry; leave it out once trusted publishing is set up."
+        required: false
 
 permissions:
   contents: write
   pull-requests: write
   packages: write
+  id-token: write
 
 jobs:
   release:
@@ -101,12 +113,22 @@ jobs:
   publish:
     needs: [release, build]
     if: ${{ needs.release.outputs.release_created == 'true' }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        registry: ${{ fromJSON(inputs.publish-registries) }}
     uses: slice-soft/ss-pipeline/.github/workflows/publish-node-ghpkg.yml@v0
     with:
       node-version: ${{ inputs.node-version }}
       artifact-name: npm-dist
       artifact-path: "."
-    secrets: inherit
+      registry: ${{ matrix.registry }}
+    secrets:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   deploy-cdn:
     needs: [release, build]

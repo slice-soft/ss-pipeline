@@ -1,15 +1,35 @@
-name: Publish Node.js Package to GitHub Packages
+name: Publish Node.js Package
 
-# Reusable workflow to publish a Node.js package to GitHub Packages (npm registry).
-# Does NOT publish to the public npm registry.
+# Reusable workflow to publish a Node.js package to one registry:
+#   registry: github (default) — GitHub Packages, with the run's GITHUB_TOKEN.
+#   registry: npm              — the public npm registry (registry.npmjs.org),
+#                                with provenance. Authenticates with the
+#                                NPM_TOKEN secret, or with npm trusted
+#                                publishing (OIDC) when no token is passed.
+# The file keeps its old name so existing callers keep working.
+#
+# The npm path drops package.json "publishConfig" before publishing: a package
+# that points publishConfig.registry at GitHub Packages would otherwise go there.
+#
+# The job asks for id-token: write (npm provenance and trusted publishing), so
+# the caller's job must grant it, even when publishing to GitHub only.
+#
 # Typical usage:
 #   publish:
 #     needs: [release, build]
+#     permissions:
+#       contents: read
+#       packages: write
+#       id-token: write
+#     strategy:
+#       matrix:
+#         registry: [github, npm]
 #     uses: slice-soft/ss-pipeline/.github/workflows/publish-node-ghpkg.yml@v0
 #     with:
-#       artifact-name: native-dist
-#       node-version: "22"
-#     secrets: inherit
+#       artifact-name: npm-dist
+#       registry: ${{ matrix.registry }}
+#     secrets:
+#       NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
 
 on:
   workflow_call:
@@ -34,16 +54,36 @@ on:
         type: string
         default: "."
 
+      registry:
+        description: "Where to publish: 'github' (GitHub Packages) or 'npm' (registry.npmjs.org)"
+        type: string
+        default: "github"
+
+    secrets:
+      NPM_TOKEN:
+        description: "npm automation/granular token. Only for registry: npm; leave it out once trusted publishing is set up."
+        required: false
+
 jobs:
   publish:
-    name: Publish to GitHub Packages
+    name: Publish to ${{ inputs.registry == 'npm' && 'npm' || 'GitHub Packages' }}
     runs-on: ubuntu-latest
 
     permissions:
       contents: read
       packages: write
+      id-token: write
 
     steps:
+      - name: Check registry
+        env:
+          REGISTRY: ${{ inputs.registry }}
+        run: |
+          case "$REGISTRY" in
+            github|npm) ;;
+            *) echo "::error::registry must be 'github' or 'npm', got '$REGISTRY'"; exit 1 ;;
+          esac
+
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -51,8 +91,13 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ inputs.node-version }}
-          registry-url: "https://npm.pkg.github.com/"
+          registry-url: ${{ inputs.registry == 'npm' && 'https://registry.npmjs.org/' || 'https://npm.pkg.github.com/' }}
           scope: "@slice-soft"
+
+      # Trusted publishing (OIDC) needs npm 11.5.1 or later; Node 22 ships npm 10.
+      - name: Update npm
+        if: ${{ inputs.registry == 'npm' }}
+        run: npm install -g npm@latest
 
       - name: Download artifact
         uses: actions/download-artifact@v4
@@ -64,8 +109,18 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
         run: npm ci --omit=dev
 
-      - name: Publish package
+      - name: Publish to GitHub Packages
+        if: ${{ inputs.registry == 'github' }}
         working-directory: ${{ inputs.working-directory }}
         run: npm publish
         env:
           NODE_AUTH_TOKEN: ${{ github.token }}
+
+      - name: Publish to npm
+        if: ${{ inputs.registry == 'npm' }}
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          npm pkg delete publishConfig
+          npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
