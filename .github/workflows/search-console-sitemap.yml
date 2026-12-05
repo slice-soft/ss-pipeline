@@ -42,7 +42,6 @@ jobs:
     name: Submit sitemap
     runs-on: ubuntu-latest
     permissions:
-      contents: read
       id-token: write  # exchanged for a short-lived Google token
 
     steps:
