@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.32.1](https://github.com/slice-soft/ss-pipeline/compare/v0.32.0...v0.32.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **search-console-sitemap:** drop contents: read so callers only grant id-token: write ([#137](https://github.com/slice-soft/ss-pipeline/issues/137)) ([7a5b848](https://github.com/slice-soft/ss-pipeline/commit/7a5b8481f77ebee8f38cd5706d412c2efaa8a809))
+
 ## [0.32.0](https://github.com/slice-soft/ss-pipeline/compare/v0.31.0...v0.32.0) (2026-12-05)
 
 
