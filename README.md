@@ -220,6 +220,31 @@ jobs:
 
 ---
 
+### `search-console-sitemap.yml` — Submit a Sitemap to Google Search Console
+
+Submits one sitemap to a Search Console property as the `seo-bot` service account (Google Cloud project `slicesoft`). It signs in through Workload Identity Federation, so no key is stored; the pool only accepts repositories of the `slice-soft` org. Run it as a job after the deploy, on `main` only.
+
+**Inputs**
+- `property` — `sc-domain:<domain>` for a domain property, or the URL-prefix property
+- `sitemap-url` — Full URL of the sitemap
+
+**Requires:** the org variables `GCP_WIF_PROVIDER` and `GCP_SEO_SA`, `id-token: write` on the calling job, and `seo-bot` as an owner of the property.
+
+```yaml
+jobs:
+  sitemap:
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      id-token: write
+    uses: slice-soft/ss-pipeline/.github/workflows/search-console-sitemap.yml@v0
+    with:
+      property: sc-domain:abeki.studio
+      sitemap-url: https://abeki.studio/sitemap-index.xml
+```
+
+---
+
 ### `analyze-code.yml` — Code Analysis
 
 Uses GitHub Linguist to analyze the languages present in the repository and uploads a report artifact.
@@ -316,6 +341,7 @@ jobs:
 | `build-docker.yml` | Dockerfile, GitHub Container Registry configured |
 | `tf-docs.yml` | Terraform module directories, `README.md` marker block for injection-only updates |
 | `publish-godot-asset-store.yml` | release-please manifest with addon paths, stable GitHub Releases tagged `<name>-v<version>`, Issues enabled |
+| `search-console-sitemap.yml` | Org variables `GCP_WIF_PROVIDER`, `GCP_SEO_SA`; `id-token: write` on the calling job; `seo-bot` owns the property |
 
 ---
 
