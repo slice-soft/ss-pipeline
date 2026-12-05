@@ -1,0 +1,70 @@
+# Reusable workflow — Submit a sitemap to Google Search Console.
+#
+# Runs as the seo-bot service account (Google Cloud project "slicesoft") through
+# Workload Identity Federation: no key is stored anywhere. The pool only accepts
+# tokens from repositories of the slice-soft organization. The org variables
+# GCP_WIF_PROVIDER and GCP_SEO_SA hold the provider and the account.
+#
+# Usage, as a second job after the deploy (.github/workflows/deploy.yml):
+#
+#   jobs:
+#     deploy:
+#       uses: slice-soft/ss-pipeline/.github/workflows/pages-deploy.yml@v0
+#       ...
+#     sitemap:
+#       needs: deploy
+#       if: github.ref == 'refs/heads/main'
+#       permissions:
+#         id-token: write
+#       uses: slice-soft/ss-pipeline/.github/workflows/search-console-sitemap.yml@v0
+#       with:
+#         property: sc-domain:abeki.studio
+#         sitemap-url: https://abeki.studio/sitemap-index.xml
+#
+# The property must already be verified in Search Console with seo-bot as an owner.
+
+name: Submit sitemap to Search Console
+
+on:
+  workflow_call:
+    inputs:
+      property:
+        description: "Search Console property, e.g. sc-domain:abeki.studio or https://example.com/."
+        required: true
+        type: string
+      sitemap-url:
+        description: "Full URL of the sitemap to submit."
+        required: true
+        type: string
+
+jobs:
+  submit:
+    name: Submit sitemap
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # exchanged for a short-lived Google token
+
+    steps:
+      - name: Authenticate to Google Cloud
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_SEO_SA }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/webmasters
+
+      - name: Submit sitemap
+        env:
+          TOKEN: ${{ steps.auth.outputs.access_token }}
+          PROPERTY: ${{ inputs.property }}
+          SITEMAP: ${{ inputs.sitemap-url }}
+        run: |
+          enc() { jq -rn --arg v "$1" '$v|@uri'; }
+          url="https://www.googleapis.com/webmasters/v3/sites/$(enc "$PROPERTY")/sitemaps/$(enc "$SITEMAP")"
+          code=$(curl -s -o response.json -w '%{http_code}' -X PUT -H "Authorization: Bearer $TOKEN" "$url")
+          if [ "$code" != "204" ] && [ "$code" != "200" ]; then
+            echo "::error::Search Console answered $code"; cat response.json; exit 1
+          fi
+          echo "Submitted $SITEMAP to $PROPERTY" >> "$GITHUB_STEP_SUMMARY"
