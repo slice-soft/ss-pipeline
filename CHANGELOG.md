@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.32.0](https://github.com/slice-soft/ss-pipeline/compare/v0.31.0...v0.32.0) (2026-12-05)
+
+
+### Features
+
+* **search-console-sitemap:** add a reusable workflow to submit sitemaps to Google Search Console ([#135](https://github.com/slice-soft/ss-pipeline/issues/135)) ([260e8e2](https://github.com/slice-soft/ss-pipeline/commit/260e8e26a463e78c4b0631ed3b8843780aa5a9cf))
+
 ## [0.31.0](https://github.com/slice-soft/ss-pipeline/compare/v0.30.0...v0.31.0) (2026-12-04)
 
 
