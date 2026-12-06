@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.35.0](https://github.com/slice-soft/ss-pipeline/compare/v0.34.0...v0.35.0) (2026-12-06)
+
+
+### Features
+
+* **pages-deploy:** PR previews with sticky URL comment + GitHub Packages auth ([#146](https://github.com/slice-soft/ss-pipeline/issues/146)) ([718a872](https://github.com/slice-soft/ss-pipeline/commit/718a8729f5c9006de3976ba00a6d897073f72217))
+
 ## [0.34.0](https://github.com/slice-soft/ss-pipeline/compare/v0.33.0...v0.34.0) (2026-12-06)
 
 
