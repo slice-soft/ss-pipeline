@@ -245,6 +245,42 @@ jobs:
 
 ---
 
+### `discord-issue-notify.yml` — Post Issues to Discord
+
+Posts new issues to Discord channels through incoming webhooks. The calling repo decides the routing: each label maps to the name of an org secret that holds a webhook URL (`DISCORD_WH_<KEY>`, created by `ss-discord-iac` and shared per repo by `ss-github-iac`). The workflow hard-codes no channel, server or label.
+
+**Inputs**
+- `routes` — One `label=SECRET_NAME` per line (labels are case-insensitive)
+- `default-route` — Secret for opened issues with no routed label (default: empty, do not post)
+- `thread-prefix` — Post title prefix, e.g. `[keel]` (default: `[<repo name>]`)
+- `channel-type` — `forum` (one post per issue) or `text` (default: `forum`)
+- `include-body` / `body-max-chars` — Add a body excerpt (default: `false` / `300`)
+- `applied-tags` — Forum tags, one `label=TAG_ID` per line (optional)
+- `username` / `avatar-url` — How the message is signed (default: `GitHub Issues` / webhook default)
+- `labeled-grace-seconds` — Labels added this soon after creation are left to the `opened` run (default: `60`)
+
+**Posting rules:** on `opened`, once per destination of the issue's labels (or `default-route`); on `labeled`, the new label's destination, unless another label on the issue already sends it there. Mentions are disabled, issue text is never interpolated into a script, and each job sees only the one secret it posts to.
+
+**Requires:** `secrets: inherit`, and the repo listed for each secret in `ss-github-iac` (`discord_webhooks.tf`).
+
+```yaml
+on:
+  issues:
+    types: [opened, labeled]
+jobs:
+  notify:
+    uses: slice-soft/ss-pipeline/.github/workflows/discord-issue-notify.yml@v0
+    with:
+      routes: |
+        RFC=DISCORD_WH_RFCS
+        bug=DISCORD_WH_KEEL_HELP
+        question=DISCORD_WH_KEEL_HELP
+      thread-prefix: "[keel]"
+    secrets: inherit
+```
+
+---
+
 ### `analyze-code.yml` — Code Analysis
 
 Uses GitHub Linguist to analyze the languages present in the repository and uploads a report artifact.
@@ -342,6 +378,7 @@ jobs:
 | `tf-docs.yml` | Terraform module directories, `README.md` marker block for injection-only updates |
 | `publish-godot-asset-store.yml` | release-please manifest with addon paths, stable GitHub Releases tagged `<name>-v<version>`, Issues enabled |
 | `search-console-sitemap.yml` | Org variables `GCP_WIF_PROVIDER`, `GCP_SEO_SA`; `id-token: write` on the calling job; `seo-bot` owns the property |
+| `discord-issue-notify.yml` | `secrets: inherit`; repo allowed to read each routed `DISCORD_WH_*` secret (`ss-github-iac`) |
 
 ---
 
