@@ -15,6 +15,17 @@
 #         CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
 #         CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 #
+# PR previews: call this from a `pull_request` trigger too. The deploy goes to
+# a Cloudflare preview branch (never production: only main is production), and
+# one sticky comment on the PR shows the URLs, edited on every push.
+# PRs from forks and Dependabot are skipped (no secrets there).
+#
+# Private @slice-soft packages (e.g. @slice-soft/ss-design-system on GitHub
+# Packages): the repo's .npmrc maps the scope and reads ${NODE_AUTH_TOKEN}.
+# npm ci gets PACKAGES_TOKEN when the caller passes one, else the job's
+# GITHUB_TOKEN (packages: read), which works once the package grants this
+# repo access ("Manage Actions access" in the package settings).
+#
 
 name: Deploy to Cloudflare Pages
 
@@ -52,14 +63,24 @@ on:
       CLOUDFLARE_ACCOUNT_ID:
         description: "Cloudflare account ID."
         required: true
+      PACKAGES_TOKEN:
+        description: "Optional token with read:packages for private @slice-soft packages. Defaults to GITHUB_TOKEN."
+        required: false
 
 jobs:
   deploy:
     name: Deploy
     runs-on: ubuntu-latest
+    # Fork and Dependabot PRs get no secrets: skip instead of failing.
+    if: >-
+      github.event_name != 'pull_request' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       github.actor != 'dependabot[bot]')
     permissions:
       contents: read
-      deployments: write  # required to create GitHub deployment records
+      packages: read       # install @slice-soft packages from GitHub Packages
+      deployments: write   # required to create GitHub deployment records
+      pull-requests: write # sticky preview comment on PRs
 
     steps:
       - uses: actions/checkout@v4
@@ -73,12 +94,15 @@ jobs:
       - name: Install dependencies
         working-directory: ${{ inputs.working-directory }}
         run: npm ci
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Build
         working-directory: ${{ inputs.working-directory }}
         run: ${{ inputs.build-command }}
 
       - name: Deploy to Cloudflare Pages
+        id: deploy
         # cloudflare/pages-action was removed from GitHub (404 since Oct 2026);
         # wrangler-action is its official replacement.
         uses: cloudflare/wrangler-action@v4.1.3
@@ -88,3 +112,32 @@ jobs:
           command: pages deploy ${{ inputs.directory }} --project-name=${{ inputs.project-name }} --branch=${{ github.head_ref || github.ref_name }}
           # Passing gitHubToken creates a GitHub Deployment record linked to the commit.
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Comment preview URL on the PR
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          PROJECT: ${{ inputs.project-name }}
+          DEPLOY_URL: ${{ steps.deploy.outputs.deployment-url }}
+          ALIAS_URL: ${{ steps.deploy.outputs.pages-deployment-alias-url }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker="<!-- pages-preview:${PROJECT} -->"
+          body="${marker}
+          ### Preview: \`${PROJECT}\`
+
+          | | |
+          |---|---|
+          | Branch (always the latest push) | ${ALIAS_URL:-n/a} |
+          | This commit | ${DEPLOY_URL} |
+          | Commit | \`${SHA::7}\` |
+
+          _Preview only, production deploys from \`main\`. Updated on every push._"
+          id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"${marker}\")) | .id" | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${id}" -f body="$body" >/dev/null
+          else
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/issues/${PR}/comments" -f body="$body" >/dev/null
+          fi
