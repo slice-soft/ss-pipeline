@@ -5,6 +5,18 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.34.0](https://github.com/slice-soft/ss-pipeline/compare/v0.33.0...v0.34.0) (2026-12-06)
+
+
+### Features
+
+* reusable workflow to post issues to Discord ([#142](https://github.com/slice-soft/ss-pipeline/issues/142)) ([8a1f5bf](https://github.com/slice-soft/ss-pipeline/commit/8a1f5bfe48fcf06e4d77ee4ff44535cdccd6d308))
+
+
+### Bug Fixes
+
+* **tf-plan:** do not fail the check when the plan comment fails ([#141](https://github.com/slice-soft/ss-pipeline/issues/141)) ([0d1d15a](https://github.com/slice-soft/ss-pipeline/commit/0d1d15a40e45ddb2a40285bdd7cc56fc59fcd3aa))
+
 ## [0.33.0](https://github.com/slice-soft/ss-pipeline/compare/v0.32.1...v0.33.0) (2026-12-06)
 
 
