@@ -95,7 +95,10 @@ jobs:
             --region auto
           echo "PLAN_KEY=${PLAN_KEY}" >> $GITHUB_ENV
 
+      # The plan is already in R2 at this point; a failed comment (e.g. a GitHub 500)
+      # must not fail the check. The full plan is also in the "Terraform Plan" step log.
       - name: Comment plan on PR
+        continue-on-error: true
         uses: actions/github-script@v7
         env:
           WORKING_DIR: ${{ inputs.working-directory }}
