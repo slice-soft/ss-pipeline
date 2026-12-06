@@ -1,0 +1,237 @@
+# Reusable workflow — Post GitHub issues to Discord channels.
+#
+# Each caller decides where its issues go: a label maps to the name of an org secret
+# holding a Discord webhook URL (DISCORD_WH_<KEY>, created by ss-discord-iac and
+# ss-github-iac). Nothing about channels or servers is hard-coded here.
+#
+# Usage (.github/workflows/discord-issues.yml in the consuming repo):
+#
+#   on:
+#     issues:
+#       types: [opened, labeled]
+#   jobs:
+#     notify:
+#       uses: slice-soft/ss-pipeline/.github/workflows/discord-issue-notify.yml@v0
+#       with:
+#         routes: |
+#           RFC=DISCORD_WH_RFCS
+#           bug=DISCORD_WH_KEEL_HELP
+#           question=DISCORD_WH_KEEL_HELP
+#         thread-prefix: "[keel]"
+#       secrets: inherit
+#
+# When it posts:
+#   - opened:  once per destination of the issue's labels (labels set by issue forms
+#              included), or to default-route when no label matches.
+#   - labeled: a label added later posts to its destination, unless another label on
+#              the issue already sends it there. Labels applied in the first
+#              `labeled-grace-seconds` after creation are left to the `opened` run.
+#
+# Safety: issue text is written by anyone. It is read from the event file with jq and
+# never interpolated into a script; mentions are disabled (no @everyone / @here /
+# roles / users); the excerpt is length-capped. Only the secrets this run routes to
+# are exposed, one per matrix job.
+
+name: Discord issue notify
+
+on:
+  workflow_call:
+    inputs:
+      routes:
+        description: 'One "label=SECRET_NAME" per line (label match is case-insensitive). Blank lines and lines starting with # are ignored.'
+        required: true
+        type: string
+      default-route:
+        description: "Secret name for opened issues with no routed label. Empty = do not post."
+        required: false
+        type: string
+        default: ""
+      thread-prefix:
+        description: 'Prefix for the post title, e.g. "[keel]". Empty = repository name.'
+        required: false
+        type: string
+        default: ""
+      channel-type:
+        description: '"forum" (each issue becomes a post) or "text" (a plain message).'
+        required: false
+        type: string
+        default: forum
+      include-body:
+        description: "Add an excerpt of the issue body."
+        required: false
+        type: boolean
+        default: false
+      body-max-chars:
+        description: "Maximum length of the body excerpt."
+        required: false
+        type: number
+        default: 300
+      applied-tags:
+        description: 'Forum tags: one "label=TAG_ID" per line. A label that is not routed to the same forum must not be listed.'
+        required: false
+        type: string
+        default: ""
+      username:
+        description: "Name shown on the Discord message."
+        required: false
+        type: string
+        default: GitHub Issues
+      avatar-url:
+        description: "Avatar shown on the Discord message. Empty = the webhook default."
+        required: false
+        type: string
+        default: ""
+      labeled-grace-seconds:
+        description: "Labels added within this many seconds of creation are handled by the opened run."
+        required: false
+        type: number
+        default: 60
+
+permissions: {}
+
+jobs:
+  route:
+    name: Route issue
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.route.outputs.targets }}
+    steps:
+      - name: Resolve destinations
+        id: route
+        env:
+          ROUTES: ${{ inputs.routes }}
+          DEFAULT_ROUTE: ${{ inputs.default-route }}
+          GRACE: ${{ inputs.labeled-grace-seconds }}
+        run: |
+          set -euo pipefail
+
+          # "label=SECRET" lines -> [{label, secret}], labels lowercased.
+          routes=$(printf '%s\n' "$ROUTES" | jq -R -s '
+            split("\n")
+            | map(sub("^\\s+"; "") | sub("\\s+$"; ""))
+            | map(select(length > 0 and (startswith("#") | not)))
+            | map(capture("^(?<label>.+?)\\s*=\\s*(?<secret>[A-Za-z0-9_]+)$")
+                  // error("invalid route line: \(.)"))
+            | map({label: (.label | ascii_downcase), secret})')
+
+          if [ -n "$DEFAULT_ROUTE" ] && ! [[ "$DEFAULT_ROUTE" =~ ^[A-Za-z0-9_]+$ ]]; then
+            echo "::error::default-route must be a secret name"; exit 1
+          fi
+
+          targets=$(jq -c \
+            --argjson routes "$routes" \
+            --arg default "$DEFAULT_ROUTE" \
+            --argjson grace "$GRACE" '
+            def secret_of($l): ($routes | map(select(.label == ($l | ascii_downcase))) | first | .secret) // null;
+            (.issue.labels | map(.name)) as $labels
+            | if .action == "opened" then
+                ([$labels[] | secret_of(.)] | map(select(. != null)) | unique) as $s
+                | if ($s | length) > 0 then $s
+                  elif $default != "" then [$default]
+                  else [] end
+              elif .action == "labeled" then
+                .label.name as $new
+                | secret_of($new) as $s
+                | ((now - (.issue.created_at | fromdateiso8601)) < $grace) as $at_creation
+                | ([$labels[] | select(. != $new) | secret_of(.)] | index($s)) as $already
+                | if $s == null or $at_creation or $already != null then [] else [$s] end
+              else [] end' "$GITHUB_EVENT_PATH")
+
+          echo "Destinations: $targets"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+
+  notify:
+    name: Post to ${{ matrix.secret }}
+    needs: route
+    if: needs.route.outputs.targets != '[]' && needs.route.outputs.targets != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        secret: ${{ fromJSON(needs.route.outputs.targets) }}
+    steps:
+      - name: Send to Discord
+        env:
+          WEBHOOK_URL: ${{ secrets[matrix.secret] }}
+          SECRET_NAME: ${{ matrix.secret }}
+          ROUTES: ${{ inputs.routes }}
+          PREFIX: ${{ inputs.thread-prefix }}
+          CHANNEL_TYPE: ${{ inputs.channel-type }}
+          INCLUDE_BODY: ${{ inputs.include-body }}
+          BODY_MAX: ${{ inputs.body-max-chars }}
+          APPLIED_TAGS: ${{ inputs.applied-tags }}
+          DISCORD_USERNAME: ${{ inputs.username }}
+          AVATAR_URL: ${{ inputs.avatar-url }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "::error::Secret $SECRET_NAME is empty or not shared with $REPO. Add the repo to its list in ss-github-iac (discord_webhooks.tf) and pass 'secrets: inherit'."
+            exit 1
+          fi
+          if [ "$CHANNEL_TYPE" != "forum" ] && [ "$CHANNEL_TYPE" != "text" ]; then
+            echo "::error::channel-type must be forum or text"; exit 1
+          fi
+
+          # Labels routed to this secret, and the forum tags they map to.
+          lines_to_json() {
+            printf '%s\n' "$1" | jq -R -s '
+              split("\n")
+              | map(sub("^\\s+"; "") | sub("\\s+$"; ""))
+              | map(select(length > 0 and (startswith("#") | not)))
+              | map(capture("^(?<k>.+?)\\s*=\\s*(?<v>[A-Za-z0-9_]+)$"))
+              | map({key: (.k | ascii_downcase), value: .v}) | from_entries'
+          }
+          routes=$(lines_to_json "$ROUTES")
+          tags=$(lines_to_json "$APPLIED_TAGS")
+
+          payload=$(jq -c \
+            --argjson routes "$routes" \
+            --argjson tags "$tags" \
+            --arg secret "$SECRET_NAME" \
+            --arg prefix "$PREFIX" \
+            --arg repo "$REPO" \
+            --arg type "$CHANNEL_TYPE" \
+            --arg include_body "$INCLUDE_BODY" \
+            --argjson body_max "$BODY_MAX" \
+            --arg username "$DISCORD_USERNAME" \
+            --arg avatar "$AVATAR_URL" '
+            .issue as $i
+            | ($i.labels | map(.name)) as $labels
+            | (if $prefix == "" then "[\($repo | split("/") | last)]" else $prefix end) as $p
+            | ("\($p) #\($i.number) \($i.title)" | .[0:100]) as $title
+            | ($labels | map(select($routes[ascii_downcase] == $secret))
+                | map($tags[ascii_downcase]) | map(select(. != null)) | unique | .[0:5]) as $applied
+            | (if $include_body == "true" and (($i.body // "") | length) > 0 then
+                (($i.body | gsub("\r"; "") | .[0:$body_max])
+                  + (if ($i.body | length) > $body_max then "…" else "" end)
+                  | split("\n") | map("> " + .) | join("\n")) + "\n"
+               else "" end) as $excerpt
+            | ([
+                "**\($repo)#\($i.number)** · \($i.title)",
+                "by `\($i.user.login)`" + (if ($labels | length) > 0 then " · labels: " + ($labels | map("`\(.)`") | join(", ")) else "" end),
+                ""
+              ] | join("\n")) as $head
+            | {
+                content: (($head + $excerpt + "<" + $i.html_url + ">") | .[0:1990]),
+                username: $username,
+                allowed_mentions: {parse: []}
+              }
+            + (if $avatar != "" then {avatar_url: $avatar} else {} end)
+            + (if $type == "forum" then {thread_name: $title} else {} end)
+            + (if $type == "forum" and ($applied | length) > 0 then {applied_tags: $applied} else {} end)
+            ' "$GITHUB_EVENT_PATH")
+
+          status=$(curl -sS -o response.json -w '%{http_code}' \
+            -H 'Content-Type: application/json' \
+            --data "$payload" \
+            "${WEBHOOK_URL}?wait=true")
+
+          if [ "$status" -ge 300 ]; then
+            echo "::error::Discord answered HTTP $status"
+            jq -c '{code, message, errors}' response.json 2>/dev/null || true
+            exit 1
+          fi
+          echo "Posted to $SECRET_NAME"
