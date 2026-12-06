@@ -424,6 +424,10 @@ The base workflow, commit conventions, and community standards live in [ss-commu
 
 ## Community
 
+- 💬 **Questions and chat:** [SliceSoft Discord](https://discord.gg/JTTXyX5cEQ)
+- 🐛 **Bugs and ideas:** [open an issue](https://github.com/slice-soft/ss-pipeline/issues/new)
+- 📜 **Governance** (shared by every SliceSoft project):
+
 | Document | |
 |---|---|
 | [CONTRIBUTING.md](https://github.com/slice-soft/ss-community/blob/main/CONTRIBUTING.md) | Workflow, commit conventions, and PR guidelines |
