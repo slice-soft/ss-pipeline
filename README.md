@@ -124,6 +124,19 @@ versions` PR against `release`. Merge it and the next rc builds on the stable
 the `rc_manifest_stale` output tells callers that a sync PR was opened instead of
 releasing.
 
+**Back-merge after a stable release.** When a stable release is created on `main`
+(rc strategy), the workflow opens (or updates) one `chore(release): merge main back
+into release` PR from `chore/merge-main-into-release` into `release`. The branch
+starts at `main`, merges `release` in when `release` has commits of its own (if they
+conflict, the PR says so and you resolve them there), and moves stale rc manifest
+entries to their stable version in the same PR. So after a promotion there is a
+single PR to merge, and the sync PR above only shows up as a fallback (for example
+when something else lands on `release` first). **Merge it with a merge commit, not
+squash**: a squash drops the shared history and release-please on `release` would
+miss the stable tag. Turn it off with `back_merge_release: false`; the
+`back_merge_pr` output holds the PR URL. Like the sync PR it is opened with
+`GITHUB_TOKEN`, so no checks run on it.
+
 Example opt-in for RC repositories:
 
 ```yaml
