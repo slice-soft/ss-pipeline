@@ -17,6 +17,13 @@ name: Create Release - Release Please
 # this run and opens a "sync rc manifest" PR instead. Once that PR is merged the
 # next rc builds on the stable version (2.0.0 + feat -> 2.1.0-rc.1).
 #
+# rc strategy, back-merge: when a stable release is created on main, the workflow
+# opens (or updates) one "merge main back into release" PR. Its branch starts at
+# main, merges release in when release has commits of its own, and moves stale rc
+# manifest entries to their stable version in the same PR, so the separate sync PR
+# above is not needed. Merge it with a merge commit (not squash), or release-please
+# on release loses the last stable tag. Turn it off with back_merge_release: false.
+#
 # Typical usage:
 #   release:
 #     uses: slice-soft/ss-pipeline/.github/workflows/create-release.yml@v0
@@ -44,6 +51,11 @@ on:
         required: false
         default: true
         type: boolean
+      back_merge_release:
+        description: "rc strategy: after a stable release on main, open a PR that merges main back into release and syncs the rc manifest in the same PR"
+        required: false
+        default: true
+        type: boolean
     outputs:
       release_created:
         description: "True if a single-package release was created"
@@ -62,6 +74,9 @@ on:
       rc_manifest_stale:
         description: "rc strategy: true when the rc manifest lagged behind the stable one and a sync PR was opened instead of releasing"
         value: ${{ jobs.release-please.outputs.rc_manifest_stale }}
+      back_merge_pr:
+        description: "rc strategy: URL of the merge-main-into-release PR opened or updated after a stable release (empty otherwise)"
+        value: ${{ jobs.release-please.outputs.back_merge_pr }}
 
 permissions:
   contents: write
@@ -77,6 +92,7 @@ jobs:
       release_channel: ${{ steps.context.outputs.release_channel }}
       target_branch: ${{ steps.context.outputs.target_branch }}
       rc_manifest_stale: ${{ steps.sync.outputs.stale }}
+      back_merge_pr: ${{ steps.back_merge.outputs.pr_url }}
 
     steps:
       - name: Resolve release context
@@ -129,26 +145,27 @@ jobs:
             echo "should_run=$should_run"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Checkout release branch (rc manifest sync)
-        if: ${{ steps.context.outputs.should_run == 'true' && steps.context.outputs.release_channel == 'rc' && inputs.sync_rc_manifest }}
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ steps.context.outputs.target_branch }}
-
-      - name: Compare rc manifest with stable versions
-        id: sync
-        if: ${{ steps.context.outputs.should_run == 'true' && steps.context.outputs.release_channel == 'rc' && inputs.sync_rc_manifest }}
-        env:
-          RC_MANIFEST_FILE: ${{ inputs.rc_manifest_file }}
+      # Shared by the rc manifest sync (on release) and the back-merge (on main).
+      # Usage: rc_sync.py <rc manifest> <changes file>. Moves every rc entry that
+      # is missing or not newer than its stable version to the stable version,
+      # writes one markdown line per change to <changes file> and stale=true|false
+      # to $GITHUB_OUTPUT.
+      - name: Write rc manifest sync script
+        if: ${{ inputs.release_strategy == 'rc' && steps.context.outputs.should_run == 'true' }}
         run: |
-          python3 - <<'PY'
-          import json, os, re
+          cat > "$RUNNER_TEMP/rc_sync.py" <<'PY'
+          import json, os, re, sys
 
-          rc_path = os.environ["RC_MANIFEST_FILE"]
+          rc_path, changes_path = sys.argv[1], sys.argv[2]
           stable_path = ".release-please-manifest.json"
-          out = open(os.environ["GITHUB_OUTPUT"], "a")
+
+          def emit(stale):
+              with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+                  out.write(f"stale={'true' if stale else 'false'}\n")
+
+          open(changes_path, "w").close()
           if not (os.path.exists(rc_path) and os.path.exists(stable_path)):
-              out.write("stale=false\n")
+              emit(False)
               raise SystemExit(0)
 
           def base(version):
@@ -165,16 +182,35 @@ jobs:
                   changes.append(f"- `{path}`: {rc_version or '(missing)'} -> {stable_version}")
                   rc[path] = stable_version
           if changes:
-              json.dump(rc, open(rc_path, "w"), indent=2)
-              open(rc_path, "a").write("\n")
-              open("/tmp/rc-sync-body.md", "w").write(
-                  "The rc manifest still held prereleases that are not newer than the stable versions, "
-                  "so release-please would number the next rcs from them (e.g. 2.0.0-rc.4 after 2.0.0).\n\n"
-                  + "\n".join(changes)
-                  + "\n\nMerge this before the next release: until then release-please is skipped on this branch.\n")
+              with open(rc_path, "w") as f:
+                  json.dump(rc, f, indent=2)
+                  f.write("\n")
+              with open(changes_path, "w") as f:
+                  f.write("\n".join(changes) + "\n")
               print("\n".join(changes))
-          out.write(f"stale={'true' if changes else 'false'}\n")
+          emit(bool(changes))
           PY
+
+      - name: Checkout release branch (rc manifest sync)
+        if: ${{ steps.context.outputs.should_run == 'true' && steps.context.outputs.release_channel == 'rc' && inputs.sync_rc_manifest }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ steps.context.outputs.target_branch }}
+
+      - name: Compare rc manifest with stable versions
+        id: sync
+        if: ${{ steps.context.outputs.should_run == 'true' && steps.context.outputs.release_channel == 'rc' && inputs.sync_rc_manifest }}
+        env:
+          RC_MANIFEST_FILE: ${{ inputs.rc_manifest_file }}
+        run: |
+          python3 "$RUNNER_TEMP/rc_sync.py" "$RC_MANIFEST_FILE" "$RUNNER_TEMP/rc-changes.md"
+          {
+            echo "The rc manifest still held prereleases that are not newer than the stable versions, so release-please would number the next rcs from them (e.g. 2.0.0-rc.4 after 2.0.0)."
+            echo
+            cat "$RUNNER_TEMP/rc-changes.md"
+            echo
+            echo "Merge this before the next release: until then release-please is skipped on this branch."
+          } > /tmp/rc-sync-body.md
 
       - name: Open rc manifest sync PR
         if: ${{ steps.sync.outputs.stale == 'true' }}
@@ -218,3 +254,79 @@ jobs:
           major_tag=$(echo "${{ steps.release.outputs.tag_name }}" | cut -d. -f1)
           git tag -f $major_tag
           git push origin $major_tag --force
+
+      - name: Checkout main (back-merge into release)
+        if: ${{ inputs.release_strategy == 'rc' && inputs.back_merge_release && github.event_name == 'push' && steps.context.outputs.target_branch == 'main' && steps.release.outputs.releases_created == 'true' }}
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+
+      - name: Open merge-main-into-release PR
+        id: back_merge
+        if: ${{ inputs.release_strategy == 'rc' && inputs.back_merge_release && github.event_name == 'push' && steps.context.outputs.target_branch == 'main' && steps.release.outputs.releases_created == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RC_MANIFEST_FILE: ${{ inputs.rc_manifest_file }}
+        run: |
+          set -euo pipefail
+          if ! git ls-remote --exit-code --heads origin release >/dev/null; then
+            echo "::notice::No release branch; nothing to merge main back into."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch --no-tags origin release
+          branch="chore/merge-main-into-release"
+          title="chore(release): merge main back into release"
+          git checkout -B "$branch"
+
+          notes=""
+          if ! git merge-base --is-ancestor origin/release HEAD; then
+            if git merge --no-ff --no-edit -m "chore: merge release into $branch" origin/release; then
+              notes="\`release\` had commits of its own since the promotion; they are merged into this branch too."
+            else
+              git merge --abort
+              echo "::warning::release conflicts with main; the back-merge PR needs the conflicts resolved by hand."
+              notes="**\`release\` conflicts with \`main\`.** Resolve the conflicts in this PR before merging."
+            fi
+          fi
+
+          python3 "$RUNNER_TEMP/rc_sync.py" "$RC_MANIFEST_FILE" "$RUNNER_TEMP/rc-changes.md"
+          if [ -s "$RUNNER_TEMP/rc-changes.md" ]; then
+            git add "$RC_MANIFEST_FILE"
+            git commit -m "chore(release): sync rc manifest with the stable versions"
+          fi
+
+          if git merge-base --is-ancestor "$GITHUB_SHA" origin/release && [ ! -s "$RUNNER_TEMP/rc-changes.md" ]; then
+            echo "::notice::release already contains main and its rc manifest is in sync; no back-merge PR needed."
+            exit 0
+          fi
+
+          {
+            echo "Brings the new stable release on \`main\` back into \`release\`, so release-please on \`release\` finds the last stable release and the next rc builds on it."
+            echo
+            if [ -s "$RUNNER_TEMP/rc-changes.md" ]; then
+              echo "The rc manifest is moved to the stable versions in the same PR (no separate sync PR needed):"
+              echo
+              cat "$RUNNER_TEMP/rc-changes.md"
+            else
+              echo "The rc manifest is already in sync with the stable versions."
+            fi
+            if [ -n "$notes" ]; then
+              echo
+              echo "$notes"
+            fi
+            echo
+            echo "**Merge with a merge commit, not squash.** A squash drops the shared history: release-please on \`release\` would then miss the stable tag and list the whole history again."
+          } > /tmp/back-merge-body.md
+
+          git push --force origin "$branch"
+          if gh pr view "$branch" --json state -q .state 2>/dev/null | grep -q OPEN; then
+            gh pr edit "$branch" --title "$title" --body-file /tmp/back-merge-body.md
+            url="$(gh pr view "$branch" --json url -q .url)"
+          else
+            url="$(gh pr create --base release --head "$branch" --title "$title" --body-file /tmp/back-merge-body.md)"
+          fi
+          echo "pr_url=$url" >> "$GITHUB_OUTPUT"
+          echo "Opened or updated $url"
