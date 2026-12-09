@@ -156,6 +156,33 @@ jobs:
 
 ---
 
+### `close-issues-on-release.yml` — Close Issues When a PR Lands on `release`
+
+GitHub only honours closing keywords (`Closes #12`, `Fixes #12`, `Resolves #12`)
+for PRs merged into the default branch, so in the rc flow issues fixed on
+`release` stay open until a promotion reaches `main`. Call this workflow on every
+push to `release`: it finds the merged PR behind the pushed commit, reads the
+closing keywords in its body and closes those issues with a comment naming the PR
+(the fix ships in the next rc). Only issues of the same repository are closed;
+other repos, closed issues and PRs are skipped, and a missing permission only
+warns. The `closed_issues` output lists what was closed.
+
+It is a separate workflow because it needs `issues: write`; adding that to
+`create-release.yml` would break callers that grant narrower explicit permissions.
+
+```yaml
+jobs:
+  close-issues:
+    if: github.ref_name == 'release'
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+    uses: slice-soft/ss-pipeline/.github/workflows/close-issues-on-release.yml@v0
+```
+
+---
+
 ### `promote-release.yml` — Promote RC to Stable
 
 Opens a PR from `release` to `main` using the latest `*-rc.N` tag merged in the release branch.
