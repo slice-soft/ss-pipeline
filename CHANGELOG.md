@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.37.0](https://github.com/slice-soft/ss-pipeline/compare/v0.36.0...v0.37.0) (2026-12-09)
+
+
+### Features
+
+* **close-issues-on-release:** close issues referenced by PRs merged into release ([#150](https://github.com/slice-soft/ss-pipeline/issues/150)) ([5d46fb5](https://github.com/slice-soft/ss-pipeline/commit/5d46fb589538ee4ded57fb8ccaaf29de93ff6acf))
+
 ## [0.36.0](https://github.com/slice-soft/ss-pipeline/compare/v0.35.0...v0.36.0) (2026-12-09)
 
 
