@@ -5,6 +5,13 @@
 
 * add validate pr title ([#51](https://github.com/slice-soft/ss-pipeline/issues/51)) ([bfd7007](https://github.com/slice-soft/ss-pipeline/commit/bfd700770c1269baf0a487e59b2e2fac6708294e))
 
+## [0.38.0](https://github.com/slice-soft/ss-pipeline/compare/v0.37.0...v0.38.0) (2027-01-01)
+
+
+### Features
+
+* **publish-itch:** add a reusable workflow to publish to itch.io ([#152](https://github.com/slice-soft/ss-pipeline/issues/152)) ([b01653a](https://github.com/slice-soft/ss-pipeline/commit/b01653a21560f31d47bafd2aecefcfdda9def8d0))
+
 ## [0.37.0](https://github.com/slice-soft/ss-pipeline/compare/v0.36.0...v0.37.0) (2026-12-09)
 
 
