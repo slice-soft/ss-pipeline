@@ -405,6 +405,33 @@ jobs:
 
 ---
 
+### `publish-itch.yml` — Publish to itch.io
+
+Uploads a folder of the repository to an [itch.io](https://itch.io) project with [butler](https://itch.io/docs/butler/), itch.io's command-line tool. It does not build or export anything, so today it fits plain web builds (HTML, CSS, JavaScript).
+
+**Inputs**
+- `directory` — Folder to upload. It must be inside the repository and not its root. Required
+- `target` — itch.io project as `account/game`. Required
+- `channel` — itch.io channel. A name containing `html` requires an `index.html` in the folder. Default: `html5`
+- `version` — Version shown on itch.io. Default: short commit SHA
+
+**Secrets:** `BUTLER_API_KEY` — itch.io API key of the account that owns the project.
+
+**By hand on itch.io:** create the project page with "Kind of project" set to HTML before the first run, and tick "This file will be played in the browser" on the channel after it. butler cannot set either.
+
+```yaml
+jobs:
+  itch:
+    uses: slice-soft/ss-pipeline/.github/workflows/publish-itch.yml@v0
+    with:
+      directory: prototype
+      target: my-account/my-game
+    secrets:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+```
+
+---
+
 ## Requirements per workflow
 
 | Workflow | Requirement |
@@ -417,6 +444,7 @@ jobs:
 | `build-docker.yml` | Dockerfile, GitHub Container Registry configured |
 | `tf-docs.yml` | Terraform module directories, `README.md` marker block for injection-only updates |
 | `publish-godot-asset-store.yml` | release-please manifest with addon paths, stable GitHub Releases tagged `<name>-v<version>`, Issues enabled |
+| `publish-itch.yml` | `BUTLER_API_KEY` secret, itch.io project page already created, folder with an `index.html` for browser games |
 | `search-console-sitemap.yml` | Org variables `GCP_WIF_PROVIDER`, `GCP_SEO_SA`; `id-token: write` on the calling job; `seo-bot` owns the property |
 | `discord-issue-notify.yml` | `secrets: inherit`; repo allowed to read each routed `DISCORD_WH_*` secret (`ss-github-iac`) |
 

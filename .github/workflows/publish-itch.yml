@@ -1,0 +1,118 @@
+name: Publish to itch.io
+
+# Reusable workflow that uploads a folder of the repository to an itch.io
+# project with butler, itch.io's official command-line tool.
+#
+# It uploads what is already in the repository. It does not build or export
+# anything, so it fits plain web builds (HTML, CSS, JavaScript).
+#
+# Before the first run, by hand on itch.io:
+#   1. Create the project page (Draft keeps it private) and set
+#      "Kind of project" to HTML for a browser game.
+#   2. Save an API key as the BUTLER_API_KEY secret.
+# After the first run, edit the project and tick "This file will be played in
+# the browser" on the uploaded channel. butler cannot set that.
+#
+# Typical usage:
+#   itch:
+#     uses: slice-soft/ss-pipeline/.github/workflows/publish-itch.yml@v0
+#     with:
+#       directory: prototype
+#       target: my-account/my-game
+#     secrets:
+#       BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+
+on:
+  workflow_call:
+    inputs:
+      directory:
+        description: "Folder to upload, relative to the repository root"
+        type: string
+        required: true
+      target:
+        description: "itch.io project as account/game"
+        type: string
+        required: true
+      channel:
+        description: "itch.io channel. A name containing 'html' requires an index.html in the folder"
+        type: string
+        default: "html5"
+      version:
+        description: "Version shown on itch.io. Empty uses the short commit SHA"
+        type: string
+        default: ""
+    secrets:
+      BUTLER_API_KEY:
+        description: "itch.io API key of the account that owns the project"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to itch.io
+    runs-on: ubuntu-latest
+    # One upload at a time per channel, so an older commit never lands last.
+    concurrency:
+      group: itch-${{ inputs.target }}-${{ inputs.channel }}
+      cancel-in-progress: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check the folder and the target
+        env:
+          DIRECTORY: ${{ inputs.directory }}
+          TARGET: ${{ inputs.target }}
+          CHANNEL: ${{ inputs.channel }}
+        run: |
+          set -euo pipefail
+
+          if ! [[ "$TARGET" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$ ]]; then
+            echo "::error::target must be account/game, got '${TARGET}'"
+            exit 1
+          fi
+          if ! [[ "$CHANNEL" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::channel must be lower-case letters, digits and hyphens, got '${CHANNEL}'"
+            exit 1
+          fi
+          if [ ! -d "$DIRECTORY" ]; then
+            echo "::error::Folder not found: ${DIRECTORY}"
+            exit 1
+          fi
+          # Everything in the folder is uploaded: refuse the repository root and
+          # anything outside it.
+          if [[ "$(cd "$DIRECTORY" && pwd -P)" != "$(pwd -P)"/* ]]; then
+            echo "::error::directory must be a folder inside the repository, not its root"
+            exit 1
+          fi
+          if [[ "$CHANNEL" == *html* ]] && [ ! -f "${DIRECTORY}/index.html" ]; then
+            echo "::error::${DIRECTORY}/index.html not found; browser games need it"
+            exit 1
+          fi
+
+      - name: Install butler
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/butler.zip" \
+            https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          mkdir -p "$RUNNER_TEMP/butler"
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" -V
+
+      - name: Upload
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          DIRECTORY: ${{ inputs.directory }}
+          TARGET: ${{ inputs.target }}
+          CHANNEL: ${{ inputs.channel }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/butler/butler" push "$DIRECTORY" "${TARGET}:${CHANNEL}" \
+            --userversion "${VERSION:-${GITHUB_SHA::7}}"
